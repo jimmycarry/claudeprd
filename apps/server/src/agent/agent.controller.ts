@@ -10,8 +10,8 @@ import {
     Patch,
 } from '@nestjs/common';
 import { Response } from 'express';
-import { AgentService } from './agent.service';
-import { ChatRequestDto } from './dto/chat.dto';
+import { AgentService } from './agent.service.js';
+import { ChatRequestDto } from './dto/chat.dto.js';
 
 @Controller('chat')
 export class AgentController {
@@ -55,7 +55,7 @@ export class AgentController {
      * Get all sessions
      */
     @Get('sessions')
-    getSessions() {
+    async getSessions() {
         return this.agentService.getSessions();
     }
 
@@ -63,8 +63,8 @@ export class AgentController {
      * Get a specific session
      */
     @Get('sessions/:sessionId')
-    getSession(@Param('sessionId') sessionId: string) {
-        const session = this.agentService.getSession(sessionId);
+    async getSession(@Param('sessionId') sessionId: string) {
+        const session = await this.agentService.getSession(sessionId);
         if (!session) {
             return { statusCode: HttpStatus.NOT_FOUND, message: 'Session not found' };
         }
@@ -75,8 +75,8 @@ export class AgentController {
      * Delete a session
      */
     @Delete('sessions/:sessionId')
-    deleteSession(@Param('sessionId') sessionId: string) {
-        const deleted = this.agentService.deleteSession(sessionId);
+    async deleteSession(@Param('sessionId') sessionId: string) {
+        const deleted = await this.agentService.deleteSession(sessionId);
         return {
             success: deleted,
             message: deleted ? 'Session deleted' : 'Session not found',
@@ -87,11 +87,11 @@ export class AgentController {
      * Update session name
      */
     @Patch('sessions/:sessionId')
-    updateSession(
+    async updateSession(
         @Param('sessionId') sessionId: string,
         @Body() body: { name: string },
     ) {
-        const session = this.agentService.updateSessionName(sessionId, body.name);
+        const session = await this.agentService.updateSessionName(sessionId, body.name);
         if (!session) {
             return { statusCode: HttpStatus.NOT_FOUND, message: 'Session not found' };
         }

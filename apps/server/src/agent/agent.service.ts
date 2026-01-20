@@ -1,14 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
 import { query, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { customTools } from './custom-tools';
-import { SessionDto, StreamEventDto, ToolCallDto } from './dto/chat.dto';
+import { customTools } from './custom-tools.js';
+import { SessionDto, StreamEventDto, ToolCallDto } from './dto/chat.dto.js';
+import { Session, SessionDocument } from './schemas/session.schema.js';
 
 @Injectable()
 export class AgentService {
-    private sessions: Map<string, SessionDto> = new Map();
-
-    constructor(private configService: ConfigService) { }
+    constructor(
+        private configService: ConfigService,
+        @InjectModel(Session.name) private sessionModel: Model<SessionDocument>,
+    ) { }
 
     /**
      * Stream a chat response using Claude Agent SDK
@@ -60,18 +64,23 @@ export class AgentService {
                 if (msg.type === 'system' && 'subtype' in msg && msg.subtype === 'init') {
                     currentSessionId = (msg as { session_id: string }).session_id;
 
-                    // Create or update session
-                    const now = new Date().toISOString();
-                    if (currentSessionId && !this.sessions.has(currentSessionId)) {
-                        this.sessions.set(currentSessionId, {
-                            id: currentSessionId,
-                            name: message.slice(0, 30) + (message.length > 30 ? '...' : ''),
-                            createdAt: now,
-                            lastMessageAt: now,
-                        });
-                    } else if (currentSessionId) {
-                        const session = this.sessions.get(currentSessionId)!;
-                        session.lastMessageAt = now;
+                    // Create or update session in MongoDB
+                    const now = new Date();
+                    if (currentSessionId) {
+                        const existingSession = await this.sessionModel.findOne({ sessionId: currentSessionId });
+                        if (!existingSession) {
+                            await this.sessionModel.create({
+                                sessionId: currentSessionId,
+                                name: message.slice(0, 30) + (message.length > 30 ? '...' : ''),
+                                createdAt: now,
+                                lastMessageAt: now,
+                            });
+                        } else {
+                            await this.sessionModel.updateOne(
+                                { sessionId: currentSessionId },
+                                { $set: { lastMessageAt: now } },
+                            );
+                        }
                     }
 
                     yield {
@@ -140,37 +149,74 @@ export class AgentService {
     }
 
     /**
-     * Get all sessions
+     * Get all sessions from MongoDB
      */
-    getSessions(): SessionDto[] {
-        return Array.from(this.sessions.values()).sort(
-            (a, b) =>
-                new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime(),
-        );
+    async getSessions(): Promise<SessionDto[]> {
+        const sessions = await this.sessionModel
+            .find()
+            .sort({ lastMessageAt: -1 })
+            .lean()
+            .exec();
+
+        return sessions.map((session) => ({
+            id: session.sessionId,
+            name: session.name,
+            createdAt: session.createdAt.toISOString(),
+            lastMessageAt: session.lastMessageAt.toISOString(),
+        }));
     }
 
     /**
-     * Get a specific session
+     * Get a specific session from MongoDB
      */
-    getSession(sessionId: string): SessionDto | undefined {
-        return this.sessions.get(sessionId);
-    }
+    async getSession(sessionId: string): Promise<SessionDto | null> {
+        const session = await this.sessionModel
+            .findOne({ sessionId })
+            .lean()
+            .exec();
 
-    /**
-     * Delete a session
-     */
-    deleteSession(sessionId: string): boolean {
-        return this.sessions.delete(sessionId);
-    }
-
-    /**
-     * Update session name
-     */
-    updateSessionName(sessionId: string, name: string): SessionDto | undefined {
-        const session = this.sessions.get(sessionId);
-        if (session) {
-            session.name = name;
+        if (!session) {
+            return null;
         }
-        return session;
+
+        return {
+            id: session.sessionId,
+            name: session.name,
+            createdAt: session.createdAt.toISOString(),
+            lastMessageAt: session.lastMessageAt.toISOString(),
+        };
+    }
+
+    /**
+     * Delete a session from MongoDB
+     */
+    async deleteSession(sessionId: string): Promise<boolean> {
+        const result = await this.sessionModel.deleteOne({ sessionId }).exec();
+        return result.deletedCount > 0;
+    }
+
+    /**
+     * Update session name in MongoDB
+     */
+    async updateSessionName(sessionId: string, name: string): Promise<SessionDto | null> {
+        const session = await this.sessionModel
+            .findOneAndUpdate(
+                { sessionId },
+                { $set: { name } },
+                { new: true },
+            )
+            .lean()
+            .exec();
+
+        if (!session) {
+            return null;
+        }
+
+        return {
+            id: session.sessionId,
+            name: session.name,
+            createdAt: session.createdAt.toISOString(),
+            lastMessageAt: session.lastMessageAt.toISOString(),
+        };
     }
 }

@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { Session } from '@/lib/types';
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5070/api';
 
 export function useSessions() {
     const [sessions, setSessions] = useState<Session[]>([]);
