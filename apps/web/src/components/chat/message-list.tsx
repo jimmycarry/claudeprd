@@ -58,8 +58,8 @@ export function MessageList({ messages, isLoading }: MessageListProps) {
                 >
                     <div
                         className={`max-w-[80%] rounded-lg p-4 ${message.type === 'user'
-                                ? 'message-user'
-                                : 'message-assistant'
+                            ? 'message-user'
+                            : 'message-assistant'
                             }`}
                     >
                         {/* Message Header */}
@@ -94,7 +94,7 @@ export function MessageList({ messages, isLoading }: MessageListProps) {
                 </div>
             ))}
 
-            {/* Loading Indicator */}
+            {/* Loading Indicatosr */}
             {isLoading && messages.length > 0 && !messages[messages.length - 1]?.isStreaming && (
                 <div className="flex justify-start animate-in">
                     <div className="message-assistant rounded-lg p-4">
